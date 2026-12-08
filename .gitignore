@@ -1,0 +1,51 @@
+# Python & Virtual Environments
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Environment & Secrets (keep safe *.example files)
+.env
+.env.*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*.json
+service-account*.json
+.secrets/
+
+# Local Databases & Uploaded Documents
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.pdf
+*.docx
+uploads/
+backend/.upload_staging/
+
+# Node & Frontend Build Outputs
+node_modules/
+dist/
+build/
+frontend/dist/
+frontend/build/
+*.tsbuildinfo
+.vite/
+
+# OS, Logs & Editor Metadata
+.DS_Store
+*.log
+.vscode/
+.idea/
