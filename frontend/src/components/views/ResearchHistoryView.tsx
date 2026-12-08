@@ -26,6 +26,7 @@ interface ResearchHistoryViewProps {
   runs: ResearchRunItem[];
   conversations: ConversationItem[];
   onOpenRun: (run: ResearchRunItem) => void;
+  onInspectRun: (run: ResearchRunItem) => void;
   onOpenReport: (runId: string) => void;
   onOpenConversation: (conv: ConversationItem) => void;
   onDeleteConversation: (conversationId: string) => Promise<void>;
@@ -69,6 +70,7 @@ export function ResearchHistoryView({
   runs,
   conversations,
   onOpenRun,
+  onInspectRun,
   onOpenReport,
   onOpenConversation,
   onDeleteConversation,
@@ -311,7 +313,14 @@ export function ResearchHistoryView({
                             </p>
                           </button>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => onInspectRun(run)}
+                            >
+                              <span>Inspect</span>
+                            </Button>
                             <Button
                               variant="outline"
                               size="sm"

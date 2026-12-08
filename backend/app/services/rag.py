@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 import logging
+import re
 import time
 from typing import Any
 from uuid import UUID
@@ -11,6 +12,8 @@ from psycopg import AsyncConnection
 from app.services.generation import GeminiGenerationClient, GeminiGenerationError
 
 logger = logging.getLogger("document_copilot.rag")
+
+_SOURCE_TAG_RE = re.compile(r"\[(?:Source|S)\s*(\d+)\]", re.IGNORECASE)
 
 SYSTEM_INSTRUCTION = """You are Document Copilot, a precise document question-answering assistant.
 Follow these strict rules:
@@ -71,13 +74,17 @@ def build_context_prompt(query: str, chunks: list[RetrievedChunk]) -> str:
     )
 
 
-def build_citations(chunks: list[RetrievedChunk]) -> list[dict[str, Any]]:
+def build_citations(
+    chunks: list[RetrievedChunk],
+    cited_indices: set[int] | None = None,
+) -> list[dict[str, Any]]:
     """Build structured citation records from retrieved chunks."""
     citations: list[dict[str, Any]] = []
     for idx, chunk in enumerate(chunks, start=1):
         excerpt = chunk.content.strip()
         if len(excerpt) > 280:
             excerpt = excerpt[:277].rstrip() + "..."
+        is_cited = bool(cited_indices and idx in cited_indices)
         citations.append(
             {
                 "source_index": idx,
@@ -89,6 +96,8 @@ def build_citations(chunks: list[RetrievedChunk]) -> list[dict[str, Any]]:
                 "section_title": chunk.section_title,
                 "similarity": round(chunk.similarity, 4),
                 "excerpt": excerpt,
+                "cited_in_answer": is_cited,
+                "verification_status": "verified_cited" if is_cited else "verified_retrieved",
             }
         )
     return citations
@@ -216,12 +225,26 @@ class GeminiRAGService:
         except GeminiGenerationError as exc:
             raise GenerationError(str(exc), status_code=exc.status_code) from exc
 
+        valid_indices = set(range(1, len(chunks) + 1))
+        cited_indices: set[int] = set()
+
+        def _sanitize(match: re.Match[str]) -> str:
+            idx = int(match.group(1))
+            if idx in valid_indices:
+                cited_indices.add(idx)
+                return f"[Source {idx}]"
+            return ""
+
+        cleaned_answer = _SOURCE_TAG_RE.sub(_sanitize, gen_result.text).strip()
+        cleaned_answer = re.sub(r"[ \t]{2,}", " ", cleaned_answer)
+
         logger.info(
-            "Generated grounded response (model=%s fallback=%s retries=%d sources=%d latency_ms=%.2f)",
+            "Generated grounded response (model=%s fallback=%s retries=%d sources=%d cited=%d latency_ms=%.2f)",
             gen_result.model_used,
             gen_result.used_fallback,
             gen_result.retry_count,
             len(chunks),
+            len(cited_indices),
             gen_result.latency_ms,
         )
-        return gen_result.text, build_citations(chunks)
+        return cleaned_answer, build_citations(chunks, cited_indices=cited_indices)

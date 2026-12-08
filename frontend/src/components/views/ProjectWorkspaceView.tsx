@@ -40,6 +40,8 @@ interface ProjectWorkspaceViewProps {
   allDocuments: DocumentItem[];
   onRefreshGlobal: () => Promise<void>;
   onOpenResearchRun: (run: ResearchRunItem) => void;
+  onInspectRun: (run: ResearchRunItem) => void;
+  onInspectFinding: (finding: ResearchFindingItem) => void;
   onStartProjectResearch: (projectId: string) => void;
   onInspectEvidence: (ev: InspectedEvidence) => void;
   onOpenReport: (runId: string) => void;
@@ -52,6 +54,8 @@ export function ProjectWorkspaceView({
   allDocuments,
   onRefreshGlobal,
   onOpenResearchRun,
+  onInspectRun,
+  onInspectFinding,
   onStartProjectResearch,
   onInspectEvidence,
   onOpenReport,
@@ -504,6 +508,13 @@ export function ProjectWorkspaceView({
                         <Button
                           variant="outline"
                           size="sm"
+                          onClick={() => onInspectRun(run)}
+                        >
+                          Inspect
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
                           onClick={() => onOpenReport(run.id)}
                         >
                           Research Brief
@@ -548,7 +559,13 @@ export function ProjectWorkspaceView({
                       <span>{finding.is_saved ? "Saved" : "Save"}</span>
                     </Button>
                   </div>
-                  <p className="text-[16px] font-semibold text-[#F5F5F5]">{finding.claim}</p>
+                  <button
+                    type="button"
+                    onClick={() => onInspectFinding(finding)}
+                    className="block w-full text-left text-[16px] font-semibold text-[#F5F5F5] hover:underline cursor-pointer"
+                  >
+                    {finding.claim}
+                  </button>
                   <p className="text-[14px] leading-relaxed text-[#A1A1AA]">{finding.description}</p>
                   {finding.evidence.length > 0 && (
                     <div className="flex flex-wrap gap-2 pt-1">

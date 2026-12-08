@@ -23,7 +23,6 @@ import { formatBytes, formatFindingType, formatRelativeTime } from "@/lib/utils"
 import type {
   ConversationItem,
   DocumentItem,
-  InspectedEvidence,
   ProjectItem,
   ResearchFindingItem,
   ResearchRunItem,
@@ -43,11 +42,12 @@ interface DashboardViewProps {
   onSelectProject: (projectId: string) => void;
   onOpenCreateProject: () => void;
   onOpenRun: (run: ResearchRunItem) => void;
+  onInspectRun: (run: ResearchRunItem) => void;
   onOpenConversation: (conv: ConversationItem) => void;
   onOpenReport: (runId: string) => void;
   onRetryDocument: (documentId: string) => Promise<void>;
   onDeleteDocument: (documentId: string) => Promise<void>;
-  onInspectEvidence: (evidence: InspectedEvidence) => void;
+  onInspectFinding: (finding: ResearchFindingItem) => void;
 }
 
 function getRunStatusLabel(status: ResearchRunItem["status"]): string {
@@ -96,11 +96,12 @@ export function DashboardView({
   onSelectProject,
   onOpenCreateProject,
   onOpenRun,
+  onInspectRun,
   onOpenConversation,
   onOpenReport,
   onRetryDocument,
   onDeleteDocument,
-  onInspectEvidence,
+  onInspectFinding,
 }: DashboardViewProps) {
   const readyDocsCount = documents.filter((d) => d.status === "ready").length;
   const failedDocsCount = documents.filter((d) => d.status === "failed").length;
@@ -590,6 +591,13 @@ export function DashboardView({
                               <Button
                                 variant="outline"
                                 size="sm"
+                                onClick={() => onInspectRun(run)}
+                              >
+                                <span>Inspect</span>
+                              </Button>
+                              <Button
+                                variant="outline"
+                                size="sm"
                                 onClick={() => onOpenReport(run.id)}
                               >
                                 <span>Brief</span>
@@ -679,20 +687,7 @@ export function DashboardView({
                               <Button
                                 size="sm"
                                 variant="outline"
-                                onClick={() =>
-                                  onInspectEvidence({
-                                    document_id: primaryEvidence.document_id,
-                                    document_name: primaryEvidence.document_name,
-                                    chunk_id: primaryEvidence.chunk_id,
-                                    chunk_index: primaryEvidence.chunk_index,
-                                    page_number: primaryEvidence.page_number,
-                                    section_title: primaryEvidence.section_title,
-                                    excerpt: primaryEvidence.excerpt,
-                                    relevance_score: primaryEvidence.relevance_score,
-                                    relationship: primaryEvidence.relationship,
-                                    finding_claim: finding.claim,
-                                  })
-                                }
+                                onClick={() => onInspectFinding(finding)}
                               >
                                 <ArrowUpRight className="h-3.5 w-3.5" />
                                 <span>Inspect Evidence</span>
@@ -701,9 +696,9 @@ export function DashboardView({
                               <Button
                                 size="sm"
                                 variant="outline"
-                                onClick={() => onNavigate("findings")}
+                                onClick={() => onInspectFinding(finding)}
                               >
-                                <span>Open Explorer</span>
+                                <span>Inspect Finding</span>
                               </Button>
                             )}
                           </div>

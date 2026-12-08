@@ -3,14 +3,20 @@ import logging
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from pgvector import Vector
 from psycopg.types.json import Jsonb
 
 from app.config import Settings
 from app.db.connection import DatabaseManager
 from app.dependencies import get_app_settings, get_db_manager, get_embedding_service
-from app.schemas.documents import DocumentDeleteResponse, DocumentListResponse, DocumentResponse
+from app.schemas.documents import (
+    DocumentChunkContextItem,
+    DocumentChunkContextResponse,
+    DocumentDeleteResponse,
+    DocumentListResponse,
+    DocumentResponse,
+)
 from app.services.chunker import DocumentChunkData, chunk_document
 from app.services.embeddings import EmbeddingError, GeminiEmbeddingService
 from app.services.extractor import (
@@ -294,6 +300,69 @@ async def retry_document(
         page_count=extracted.page_count,
         db=db,
         embedding_service=embedding_service,
+    )
+
+
+@router.get("/{document_id}/chunks", response_model=DocumentChunkContextResponse)
+async def get_document_chunks_context(
+    document_id: UUID,
+    around_chunk_index: int | None = Query(default=None, ge=0),
+    window: int = Query(default=2, ge=0, le=5),
+    limit: int = Query(default=20, ge=1, le=50),
+    offset: int = Query(default=0, ge=0),
+    db: DatabaseManager = Depends(get_db_manager),
+) -> DocumentChunkContextResponse:
+    """Return ordered document chunks, optionally windowed around a specific chunk_index."""
+    async with db.connection() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(
+                """
+                SELECT id, filename, file_type, page_count, chunk_count
+                FROM documents
+                WHERE id = %s
+                """,
+                (document_id,),
+            )
+            doc_row = await cur.fetchone()
+            if doc_row is None:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Document not found.",
+                )
+
+            if around_chunk_index is not None:
+                min_idx = max(0, around_chunk_index - window)
+                max_idx = around_chunk_index + window
+                await cur.execute(
+                    """
+                    SELECT id, chunk_index, page_number, section_title, content, token_estimate
+                    FROM document_chunks
+                    WHERE document_id = %s
+                      AND chunk_index BETWEEN %s AND %s
+                    ORDER BY chunk_index ASC
+                    """,
+                    (document_id, min_idx, max_idx),
+                )
+            else:
+                await cur.execute(
+                    """
+                    SELECT id, chunk_index, page_number, section_title, content, token_estimate
+                    FROM document_chunks
+                    WHERE document_id = %s
+                    ORDER BY chunk_index ASC
+                    LIMIT %s OFFSET %s
+                    """,
+                    (document_id, limit, offset),
+                )
+            chunk_rows = list(await cur.fetchall())
+
+    return DocumentChunkContextResponse(
+        document_id=doc_row["id"],
+        filename=doc_row["filename"],
+        file_type=doc_row["file_type"],
+        page_count=doc_row["page_count"],
+        total_chunks=int(doc_row["chunk_count"]),
+        chunks=[DocumentChunkContextItem(**row) for row in chunk_rows],
     )
 
 

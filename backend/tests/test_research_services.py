@@ -119,6 +119,9 @@ def test_citation_validation_strips_fabricated_sources_and_downgrades_ungrounded
     validated = validate_research_output(raw, [chunk])
     assert "[Source 1]" in validated.executive_answer
     assert "[Source 99]" not in validated.executive_answer
+    assert validated.citations[0]["cited_in_answer"] is True
+    assert validated.citations[0]["cited_in_findings"] is True
+    assert validated.citations[0]["verification_status"] == "verified_cited"
     assert validated.citation_validation_summary["dropped_inline_refs"] == 1
     assert validated.citation_validation_summary["dropped_evidence_refs"] == 2
     assert validated.citation_validation_summary["downgraded_findings"] == 1

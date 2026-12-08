@@ -46,6 +46,8 @@ interface DocumentLibraryViewProps {
   onBulkDelete: (documentIds: string[]) => Promise<void>;
   onAttachToProject: (projectId: string, documentIds: string[]) => Promise<void>;
   onQueryCorpus: () => void;
+  focusedDocumentId?: string | null;
+  onClearFocusedDocument?: () => void;
 }
 
 type DocSortOrder = "newest" | "name" | "chunks" | "size";
@@ -66,6 +68,8 @@ export function DocumentLibraryView({
   onBulkDelete,
   onAttachToProject,
   onQueryCorpus,
+  focusedDocumentId,
+  onClearFocusedDocument,
 }: DocumentLibraryViewProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
@@ -93,6 +97,12 @@ export function DocumentLibraryView({
   const [inspectedDocId, setInspectedDocId] = useState<string | null>(null);
   const [drawerProjectId, setDrawerProjectId] = useState<string>("");
   const [isDrawerAttaching, setIsDrawerAttaching] = useState(false);
+
+  useEffect(() => {
+    if (!focusedDocumentId) return;
+    setInspectedDocId(focusedDocumentId);
+    onClearFocusedDocument?.();
+  }, [focusedDocumentId, onClearFocusedDocument]);
 
   useEffect(() => {
     if (!isUploading) {

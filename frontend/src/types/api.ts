@@ -62,6 +62,24 @@ export interface DocumentDeleteResponse {
   removed_chunks: number;
 }
 
+export interface DocumentChunkContextItem {
+  id: string;
+  chunk_index: number;
+  page_number: number | null;
+  section_title: string | null;
+  content: string;
+  token_estimate: number;
+}
+
+export interface DocumentChunkContextResponse {
+  document_id: string;
+  filename: string;
+  file_type: FileType;
+  page_count: number | null;
+  total_chunks: number;
+  chunks: DocumentChunkContextItem[];
+}
+
 export interface Citation {
   source_index: number;
   document_id: string;
@@ -75,6 +93,12 @@ export interface Citation {
   vector_score?: number;
   fts_score?: number;
   excerpt: string;
+  cited_in_answer?: boolean;
+  cited_in_findings?: boolean;
+  verification_status?:
+    | "verified_cited"
+    | "verified_finding_support"
+    | "verified_retrieved";
 }
 
 export interface ConversationItem {
@@ -302,4 +326,6 @@ export interface InspectedEvidence {
   relevance_score: number;
   relationship?: EvidenceRelationship;
   finding_claim?: string;
+  cited_in_answer?: boolean;
+  verification_status?: string;
 }

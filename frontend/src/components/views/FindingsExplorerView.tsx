@@ -27,6 +27,7 @@ import type {
 interface FindingsExplorerViewProps {
   projects: ProjectItem[];
   onInspectEvidence: (ev: InspectedEvidence) => void;
+  onInspectFinding: (finding: ResearchFindingItem) => void;
   onRefreshGlobal: () => Promise<void>;
   onToast: (title: string, variant?: "default" | "error") => void;
   onStartResearch: () => void;
@@ -59,6 +60,7 @@ function getFindingIcon(type: FindingType) {
 export function FindingsExplorerView({
   projects,
   onInspectEvidence,
+  onInspectFinding,
   onRefreshGlobal,
   onToast,
   onStartResearch,
@@ -269,9 +271,15 @@ export function FindingsExplorerView({
                   </div>
 
                   <div className="space-y-1.5">
-                    <h2 className="text-[17px] font-semibold leading-snug text-[#F5F5F5]">
-                      {finding.claim}
-                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => onInspectFinding(finding)}
+                      className="block w-full text-left cursor-pointer"
+                    >
+                      <h2 className="text-[17px] font-semibold leading-snug text-[#F5F5F5] hover:underline">
+                        {finding.claim}
+                      </h2>
+                    </button>
                     <p className="text-[15px] leading-relaxed text-[#D4D4D8]">
                       {finding.description}
                     </p>
@@ -309,26 +317,22 @@ export function FindingsExplorerView({
                         </Button>
                       )}
 
-                      {finding.evidence[0] && (
+                      {finding.evidence[0] ? (
                         <Button
                           size="sm"
-                          onClick={() =>
-                            onInspectEvidence({
-                              document_id: finding.evidence[0].document_id,
-                              document_name: finding.evidence[0].document_name,
-                              chunk_id: finding.evidence[0].chunk_id,
-                              chunk_index: finding.evidence[0].chunk_index,
-                              page_number: finding.evidence[0].page_number,
-                              section_title: finding.evidence[0].section_title,
-                              excerpt: finding.evidence[0].excerpt,
-                              relevance_score: finding.evidence[0].relevance_score,
-                              relationship: finding.evidence[0].relationship,
-                              finding_claim: finding.claim,
-                            })
-                          }
+                          onClick={() => onInspectFinding(finding)}
                         >
                           <ArrowUpRight className="h-3.5 w-3.5" />
-                          <span>Inspect Source</span>
+                          <span>Inspect Finding</span>
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => onInspectFinding(finding)}
+                        >
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                          <span>Inspect Finding</span>
                         </Button>
                       )}
                     </div>

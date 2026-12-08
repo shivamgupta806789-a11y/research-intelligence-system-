@@ -127,7 +127,21 @@ def test_research_projects_isolation_hybrid_findings_notes_and_reports() -> None
             assert run_body["retrieval_metadata"]["fts_hits"] >= 1
             assert len(run_body["retrieval_metadata"]["plan"]["subquestions"]) >= 1
             assert len(run_body["result"]["citations"]) >= 1
+            assert run_body["result"]["citations"][0]["verification_status"] in (
+                "verified_cited",
+                "verified_finding_support",
+                "verified_retrieved",
+            )
             assert len(run_body["findings"]) >= 1
+
+            chunks_res = client.get(
+                f"/api/documents/{doc_a_id}/chunks?around_chunk_index=0&window=1"
+            )
+            assert chunks_res.status_code == 200, chunks_res.text
+            chunks_body = chunks_res.json()
+            assert chunks_body["document_id"] == doc_a_id
+            assert len(chunks_body["chunks"]) >= 1
+            assert "Study Alpha" in chunks_body["chunks"][0]["content"]
 
             # Verify findings & evidence persisted and support save toggle
             finding_id = run_body["findings"][0]["id"]

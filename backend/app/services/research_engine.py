@@ -123,12 +123,24 @@ def _format_chunk_for_prompt(index: int, chunk: HybridChunk) -> str:
     return f"[{header}]\n{chunk.content}"
 
 
-def _build_citation_record(source_index: int, chunk: HybridChunk) -> dict[str, Any]:
+def _build_citation_record(
+    source_index: int,
+    chunk: HybridChunk,
+    *,
+    cited_in_answer: bool = False,
+    cited_in_findings: bool = False,
+) -> dict[str, Any]:
     excerpt = chunk.content.strip()
     if len(excerpt) > 360:
         excerpt = excerpt[:357].rstrip() + "..."
     # Normalize relevance metric into [0, 1] for consistent display while preserving raw scores in metadata.
     score = chunk.vector_score if chunk.vector_score > 0 else min(1.0, chunk.rrf_score * 15.0)
+    if cited_in_answer:
+        verification_status = "verified_cited"
+    elif cited_in_findings:
+        verification_status = "verified_finding_support"
+    else:
+        verification_status = "verified_retrieved"
     return {
         "source_index": source_index,
         "document_id": str(chunk.document_id),
@@ -142,6 +154,9 @@ def _build_citation_record(source_index: int, chunk: HybridChunk) -> dict[str, A
         "vector_score": round(chunk.vector_score, 4),
         "fts_score": round(chunk.fts_score, 4),
         "excerpt": excerpt,
+        "cited_in_answer": cited_in_answer,
+        "cited_in_findings": cited_in_findings,
+        "verification_status": verification_status,
     }
 
 
@@ -155,13 +170,14 @@ def validate_research_output(
     }
 
     dropped_inline_refs = 0
-    referenced_indices: set[int] = set()
+    inline_referenced: set[int] = set()
+    finding_referenced: set[int] = set()
 
     def _sanitize_source_tag(match: re.Match[str]) -> str:
         nonlocal dropped_inline_refs
         idx = int(match.group(1))
         if idx in chunk_by_idx:
-            referenced_indices.add(idx)
+            inline_referenced.add(idx)
             return f"[Source {idx}]"
         dropped_inline_refs += 1
         return ""
@@ -186,7 +202,7 @@ def validate_research_output(
             if key in seen_ev_keys:
                 continue
             seen_ev_keys.add(key)
-            referenced_indices.add(ev.source_index)
+            finding_referenced.add(ev.source_index)
 
             score = chunk.vector_score if chunk.vector_score > 0 else min(1.0, chunk.rrf_score * 15.0)
             ev_refs.append(
@@ -224,9 +240,18 @@ def validate_research_output(
                 )
             )
 
+    referenced_indices = inline_referenced | finding_referenced
     # Order citations: referenced sources first, keeping all retrieved chunks inspectable if none cited explicitly.
     ordered_indices = sorted(referenced_indices) if referenced_indices else list(chunk_by_idx.keys())
-    citations = [_build_citation_record(idx, chunk_by_idx[idx]) for idx in ordered_indices]
+    citations = [
+        _build_citation_record(
+            idx,
+            chunk_by_idx[idx],
+            cited_in_answer=(idx in inline_referenced),
+            cited_in_findings=(idx in finding_referenced),
+        )
+        for idx in ordered_indices
+    ]
 
     synthesis_dict = {
         "repeated_themes": [s.strip() for s in raw_output.cross_document_synthesis.repeated_themes if s.strip()],

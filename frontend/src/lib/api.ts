@@ -3,6 +3,7 @@ import type {
   ConversationDetailResponse,
   ConversationItem,
   ConversationListResponse,
+  DocumentChunkContextResponse,
   DocumentDeleteResponse,
   DocumentItem,
   DocumentListResponse,
@@ -100,6 +101,22 @@ export const api = {
     requestJson<DocumentDeleteResponse>(`/api/documents/${documentId}`, {
       method: "DELETE",
     }),
+
+  getDocumentChunks: (
+    documentId: string,
+    aroundChunkIndex?: number,
+    window = 1
+  ): Promise<DocumentChunkContextResponse> => {
+    const params = new URLSearchParams();
+    if (aroundChunkIndex !== undefined) {
+      params.set("around_chunk_index", String(aroundChunkIndex));
+      params.set("window", String(window));
+    }
+    const qs = params.toString();
+    return requestJson<DocumentChunkContextResponse>(
+      qs ? `/api/documents/${documentId}/chunks?${qs}` : `/api/documents/${documentId}/chunks`
+    );
+  },
 
   // Conversations
   listConversations: (projectId?: string): Promise<ConversationListResponse> =>

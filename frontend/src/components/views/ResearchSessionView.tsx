@@ -44,6 +44,8 @@ interface ResearchSessionViewProps {
   onRunCompleted: (run: ResearchRunItem | null) => void;
   onUpdateFinding: (finding: ResearchFindingItem) => void;
   onInspectEvidence: (evidence: InspectedEvidence) => void;
+  onInspectFinding: (finding: ResearchFindingItem) => void;
+  onSelectAnswerMessage: (msg: MessageItem | null) => void;
   onOpenReport: (runId: string) => void;
   onOpenCreateProject: () => void;
   onNavigateToDocuments: () => void;
@@ -52,6 +54,8 @@ interface ResearchSessionViewProps {
   onSelectConversationId: (id: string | null) => void;
   prefillQuery?: string | null;
   onClearPrefillQuery?: () => void;
+  autoLaunchQuery?: string | null;
+  onClearAutoLaunchQuery?: () => void;
 }
 
 export function ResearchSessionView({
@@ -63,6 +67,8 @@ export function ResearchSessionView({
   onRunCompleted,
   onUpdateFinding,
   onInspectEvidence,
+  onInspectFinding,
+  onSelectAnswerMessage,
   onOpenReport,
   onOpenCreateProject,
   onNavigateToDocuments,
@@ -71,6 +77,8 @@ export function ResearchSessionView({
   onSelectConversationId,
   prefillQuery,
   onClearPrefillQuery,
+  autoLaunchQuery,
+  onClearAutoLaunchQuery,
 }: ResearchSessionViewProps) {
   const [query, setQuery] = useState("");
   const [isRunning, setIsRunning] = useState(false);
@@ -87,6 +95,7 @@ export function ResearchSessionView({
   const [newBlankMode, setNewBlankMode] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [lastFailedQuery, setLastFailedQuery] = useState<string | null>(null);
+  const [loadedProjectId, setLoadedProjectId] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const readyGlobalDocs = useMemo(
@@ -116,6 +125,7 @@ export function ResearchSessionView({
     setLastFailedQuery(null);
     if (!selectedProjectId) {
       setIsLoadingProjectContext(false);
+      setLoadedProjectId(null);
       setProjectDocs([]);
       setProjectRuns([]);
       void api
@@ -133,6 +143,7 @@ export function ResearchSessionView({
       .then(([docsRes, runsRes]) => {
         setProjectDocs(docsRes.documents.filter((d) => d.status === "ready"));
         setProjectRuns(runsRes.runs);
+        setLoadedProjectId(selectedProjectId);
       })
       .catch((err) => {
         onToast(err instanceof Error ? err.message : "Failed to load project context.", "error");
@@ -141,6 +152,22 @@ export function ResearchSessionView({
         setIsLoadingProjectContext(false);
       });
   }, [selectedProjectId, allDocuments, onToast]);
+
+  useEffect(() => {
+    if (
+      !autoLaunchQuery ||
+      !selectedProjectId ||
+      loadedProjectId !== selectedProjectId ||
+      isLoadingProjectContext ||
+      isRunning
+    ) {
+      return;
+    }
+    const q = autoLaunchQuery;
+    onClearAutoLaunchQuery?.();
+    void handleSubmitQuery(q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoLaunchQuery, selectedProjectId, loadedProjectId, isLoadingProjectContext, isRunning]);
 
   useEffect(() => {
     if (!activeConversationId || selectedProjectId) {
@@ -291,6 +318,7 @@ export function ResearchSessionView({
         document_ids: scopedDocIds.length > 0 ? scopedDocIds : null,
       });
       setMessages((prev) => [...prev, res.user_message, res.assistant_message]);
+      onSelectAnswerMessage(res.assistant_message);
       setConversations((prev) => [
         res.conversation,
         ...prev.filter((c) => c.id !== res.conversation.id),
@@ -307,6 +335,8 @@ export function ResearchSessionView({
           section_title: firstCit.section_title,
           excerpt: firstCit.excerpt,
           relevance_score: firstCit.similarity,
+          cited_in_answer: firstCit.cited_in_answer,
+          verification_status: firstCit.verification_status,
         });
       }
     } catch (err) {
@@ -862,9 +892,15 @@ export function ResearchSessionView({
                                 <span>{finding.is_saved ? "Saved" : "Save Finding"}</span>
                               </Button>
                             </div>
-                            <h3 className="text-[16px] font-semibold text-[#F5F5F5]">
-                              {finding.claim}
-                            </h3>
+                            <button
+                              type="button"
+                              onClick={() => onInspectFinding(finding)}
+                              className="block w-full text-left cursor-pointer"
+                            >
+                              <h3 className="text-[16px] font-semibold text-[#F5F5F5] hover:underline">
+                                {finding.claim}
+                              </h3>
+                            </button>
                             <p className="text-[14px] leading-relaxed text-[#D4D4D8]">
                               {finding.description}
                             </p>
@@ -1107,11 +1143,39 @@ export function ResearchSessionView({
                           <span className="text-[12px] font-medium uppercase tracking-wider text-[#71717A]">
                             Grounded Answer
                           </span>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => void handleCopyText(msg.id, msg.content)}
-                          >
+                          <div className="flex items-center gap-1.5">
+                            {msg.citations.length > 0 && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  onSelectAnswerMessage(msg);
+                                  const firstCit = msg.citations[0];
+                                  if (firstCit) {
+                                    onInspectEvidence({
+                                      source_index: firstCit.source_index,
+                                      document_id: firstCit.document_id,
+                                      document_name: firstCit.document_name,
+                                      chunk_id: firstCit.chunk_id,
+                                      chunk_index: firstCit.chunk_index,
+                                      page_number: firstCit.page_number,
+                                      section_title: firstCit.section_title,
+                                      excerpt: firstCit.excerpt,
+                                      relevance_score: firstCit.similarity,
+                                      cited_in_answer: firstCit.cited_in_answer,
+                                      verification_status: firstCit.verification_status,
+                                    });
+                                  }
+                                }}
+                              >
+                                <span>Inspect Citations</span>
+                              </Button>
+                            )}
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => void handleCopyText(msg.id, msg.content)}
+                            >
                             {copiedId === msg.id ? (
                               <Check className="h-3.5 w-3.5" />
                             ) : (
@@ -1119,11 +1183,13 @@ export function ResearchSessionView({
                             )}
                             <span>{copiedId === msg.id ? "Copied" : "Copy"}</span>
                           </Button>
+                          </div>
                         </div>
 
                         <MarkdownText
                           content={msg.content}
                           onCitationClick={(idx) => {
+                            onSelectAnswerMessage(msg);
                             const cit = msg.citations.find((c) => c.source_index === idx);
                             if (cit) {
                               onInspectEvidence({
@@ -1136,6 +1202,8 @@ export function ResearchSessionView({
                                 section_title: cit.section_title,
                                 excerpt: cit.excerpt,
                                 relevance_score: cit.similarity,
+                                cited_in_answer: cit.cited_in_answer,
+                                verification_status: cit.verification_status,
                               });
                             }
                           }}

@@ -28,6 +28,7 @@ import type {
   DocumentItem,
   HealthResponse,
   InspectedEvidence,
+  MessageItem,
   ProjectItem,
   ResearchFindingItem,
   ResearchRunItem,
@@ -84,7 +85,11 @@ export function App() {
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
 
   const [inspectedEvidence, setInspectedEvidence] = useState<InspectedEvidence | null>(null);
+  const [inspectedFinding, setInspectedFinding] = useState<ResearchFindingItem | null>(null);
+  const [selectedAnswer, setSelectedAnswer] = useState<MessageItem | null>(null);
+  const [focusedDocumentId, setFocusedDocumentId] = useState<string | null>(null);
   const [prefillQuery, setPrefillQuery] = useState<string | null>(null);
+  const [autoLaunchQuery, setAutoLaunchQuery] = useState<string | null>(null);
 
   // Create Project Modal
   const [createProjOpen, setCreateProjOpen] = useState(false);
@@ -310,9 +315,10 @@ export function App() {
     setRightPanelOpen(true);
   };
 
-  const handleOpenRun = (run: ResearchRunItem) => {
-    setActiveProjectId(run.project_id);
+  const handleInspectRun = (run: ResearchRunItem) => {
     setActiveRun(run);
+    setSelectedAnswer(null);
+    setInspectedFinding(null);
     const firstCit = run.result?.citations?.[0];
     if (firstCit) {
       setInspectedEvidence({
@@ -325,20 +331,82 @@ export function App() {
         section_title: firstCit.section_title,
         excerpt: firstCit.excerpt,
         relevance_score: firstCit.similarity,
+        cited_in_answer: firstCit.cited_in_answer,
+        verification_status: firstCit.verification_status,
+      });
+    } else {
+      setInspectedEvidence(null);
+    }
+    setRightPanelOpen(true);
+  };
+
+  const handleInspectFinding = (finding: ResearchFindingItem) => {
+    if (!activeRun?.findings.some((f) => f.id === finding.id)) {
+      setActiveRun(null);
+      setSelectedAnswer(null);
+    }
+    setInspectedFinding(finding);
+    const primaryEv = finding.evidence[0];
+    if (primaryEv) {
+      setInspectedEvidence({
+        document_id: primaryEv.document_id,
+        document_name: primaryEv.document_name,
+        chunk_id: primaryEv.chunk_id,
+        chunk_index: primaryEv.chunk_index,
+        page_number: primaryEv.page_number,
+        section_title: primaryEv.section_title,
+        excerpt: primaryEv.excerpt,
+        relevance_score: primaryEv.relevance_score,
+        relationship: primaryEv.relationship,
+        finding_claim: finding.claim,
+        verification_status: "verified_finding_support",
       });
     }
+    setRightPanelOpen(true);
+  };
+
+  const handleToggleSaveFindingFromInspector = async (finding: ResearchFindingItem) => {
+    try {
+      const updated = await api.setFindingSaved(finding.id, !finding.is_saved);
+      setActiveRun((prev) =>
+        prev
+          ? {
+              ...prev,
+              findings: prev.findings.map((f) => (f.id === updated.id ? updated : f)),
+            }
+          : prev
+      );
+      setInspectedFinding((prev) => (prev?.id === updated.id ? updated : prev));
+      await refreshAllData();
+      pushToast(updated.is_saved ? "Finding saved." : "Removed from saved findings.");
+    } catch (err) {
+      pushToast(getErrorMessage(err), "error");
+    }
+  };
+
+  const handleOpenRun = (run: ResearchRunItem) => {
+    setActiveProjectId(run.project_id);
+    handleInspectRun(run);
     setRoute("research");
   };
 
   const handleOpenReport = (runId: string) => {
+    const matched = recentRuns.find((r) => r.id === runId);
+    if (matched) handleInspectRun(matched);
     setReportRunId(runId);
     setRoute("report");
   };
 
-  const handleStartFollowUp = (question: string, projectId: string) => {
+  const handleLaunchFollowUp = (question: string, projectId: string) => {
     setActiveProjectId(projectId);
-    setPrefillQuery(question);
+    setSelectedAnswer(null);
+    setAutoLaunchQuery(question);
     setRoute("research");
+  };
+
+  const handleOpenDocumentFromInspector = (documentId: string) => {
+    setFocusedDocumentId(documentId);
+    setRoute("documents");
   };
 
   const handleDeleteConversation = async (conversationId: string) => {
@@ -444,6 +512,7 @@ export function App() {
             }}
             onOpenCreateProject={() => setCreateProjOpen(true)}
             onOpenRun={handleOpenRun}
+            onInspectRun={handleInspectRun}
             onOpenConversation={(conv) => {
               setActiveProjectId(conv.project_id);
               setActiveConversationId(conv.id);
@@ -452,7 +521,7 @@ export function App() {
             onOpenReport={handleOpenReport}
             onRetryDocument={handleRetryDocument}
             onDeleteDocument={handleDeleteDocument}
-            onInspectEvidence={handleInspectEvidence}
+            onInspectFinding={handleInspectFinding}
           />
         )}
 
@@ -475,6 +544,8 @@ export function App() {
             allDocuments={documents}
             onRefreshGlobal={refreshAllData}
             onOpenResearchRun={handleOpenRun}
+            onInspectRun={handleInspectRun}
+            onInspectFinding={handleInspectFinding}
             onStartProjectResearch={(pid) => {
               setActiveProjectId(pid);
               setRoute("research");
@@ -496,6 +567,8 @@ export function App() {
             uploadingSizeBytes={uploadingSizeBytes}
             retryingId={retryingDocId}
             deletingId={deletingDocId}
+            focusedDocumentId={focusedDocumentId}
+            onClearFocusedDocument={() => setFocusedDocumentId(null)}
             onUpload={handleUploadDocument}
             onRetry={handleRetryDocument}
             onReplaceFailed={handleReplaceFailedDocument}
@@ -514,13 +587,19 @@ export function App() {
             onSelectProjectId={(pid) => {
               setActiveProjectId(pid);
               setActiveRun(null);
+              setSelectedAnswer(null);
+              setInspectedFinding(null);
             }}
             activeRun={activeRun}
             onRunCompleted={(run) => {
               setActiveRun(run);
+              setSelectedAnswer(null);
+              setInspectedFinding(null);
               if (run) {
                 setRecentRuns((prev) => [run, ...prev.filter((r) => r.id !== run.id)]);
                 void refreshAllData();
+              } else {
+                setInspectedEvidence(null);
               }
             }}
             onUpdateFinding={(updated) => {
@@ -532,8 +611,15 @@ export function App() {
                     }
                   : prev
               );
+              setInspectedFinding((prev) => (prev?.id === updated.id ? updated : prev));
               void refreshAllData();
             }}
+            onSelectAnswerMessage={(msg) => {
+              setSelectedAnswer(msg);
+              setActiveRun(null);
+              setInspectedFinding(null);
+            }}
+            onInspectFinding={handleInspectFinding}
             onInspectEvidence={handleInspectEvidence}
             onOpenReport={handleOpenReport}
             onOpenCreateProject={() => setCreateProjOpen(true)}
@@ -543,6 +629,8 @@ export function App() {
             onSelectConversationId={setActiveConversationId}
             prefillQuery={prefillQuery}
             onClearPrefillQuery={() => setPrefillQuery(null)}
+            autoLaunchQuery={autoLaunchQuery}
+            onClearAutoLaunchQuery={() => setAutoLaunchQuery(null)}
           />
         )}
 
@@ -550,6 +638,7 @@ export function App() {
           <FindingsExplorerView
             projects={projects}
             onInspectEvidence={handleInspectEvidence}
+            onInspectFinding={handleInspectFinding}
             onRefreshGlobal={refreshAllData}
             onToast={pushToast}
             onStartResearch={() => setRoute("research")}
@@ -562,6 +651,7 @@ export function App() {
             runs={recentRuns}
             conversations={conversations}
             onOpenRun={handleOpenRun}
+            onInspectRun={handleInspectRun}
             onOpenReport={handleOpenReport}
             onOpenConversation={(conv) => {
               setActiveProjectId(conv.project_id);
@@ -597,16 +687,17 @@ export function App() {
           <RightIntelligencePanel
             open={rightPanelOpen}
             onToggleOpen={() => setRightPanelOpen(false)}
+            activeRoute={route}
+            selectedRun={activeRun}
+            selectedAnswer={selectedAnswer}
             inspectedEvidence={inspectedEvidence}
-            activeRun={activeRun}
-            recentRuns={recentRuns}
-            savedFindings={savedFindings}
-            documents={documents}
-            projects={projects}
+            inspectedFinding={inspectedFinding}
             onSelectEvidence={handleInspectEvidence}
-            onOpenRun={handleOpenRun}
-            onNavigate={setRoute}
-            onStartFollowUp={handleStartFollowUp}
+            onSelectFinding={setInspectedFinding}
+            onToggleSaveFinding={handleToggleSaveFindingFromInspector}
+            onOpenDocument={handleOpenDocumentFromInspector}
+            onLaunchFollowUp={handleLaunchFollowUp}
+            onToast={pushToast}
           />
         </div>
       )}
@@ -614,16 +705,17 @@ export function App() {
         <RightIntelligencePanel
           open={false}
           onToggleOpen={() => setRightPanelOpen(true)}
+          activeRoute={route}
+          selectedRun={activeRun}
+          selectedAnswer={selectedAnswer}
           inspectedEvidence={inspectedEvidence}
-          activeRun={activeRun}
-          recentRuns={recentRuns}
-          savedFindings={savedFindings}
-          documents={documents}
-          projects={projects}
+          inspectedFinding={inspectedFinding}
           onSelectEvidence={handleInspectEvidence}
-          onOpenRun={handleOpenRun}
-          onNavigate={setRoute}
-          onStartFollowUp={handleStartFollowUp}
+          onSelectFinding={setInspectedFinding}
+          onToggleSaveFinding={handleToggleSaveFindingFromInspector}
+          onOpenDocument={handleOpenDocumentFromInspector}
+          onLaunchFollowUp={handleLaunchFollowUp}
+          onToast={pushToast}
         />
       )}
 
@@ -638,22 +730,23 @@ export function App() {
             <RightIntelligencePanel
               open={rightPanelOpen}
               onToggleOpen={() => setRightPanelOpen(false)}
+              activeRoute={route}
+              selectedRun={activeRun}
+              selectedAnswer={selectedAnswer}
               inspectedEvidence={inspectedEvidence}
-              activeRun={activeRun}
-              recentRuns={recentRuns}
-              savedFindings={savedFindings}
-              documents={documents}
-              projects={projects}
+              inspectedFinding={inspectedFinding}
               onSelectEvidence={handleInspectEvidence}
-              onOpenRun={handleOpenRun}
-              onNavigate={(nextRoute) => {
-                setRoute(nextRoute);
+              onSelectFinding={setInspectedFinding}
+              onToggleSaveFinding={handleToggleSaveFindingFromInspector}
+              onOpenDocument={(docId) => {
+                handleOpenDocumentFromInspector(docId);
                 setRightPanelOpen(false);
               }}
-              onStartFollowUp={(q, pid) => {
-                handleStartFollowUp(q, pid);
+              onLaunchFollowUp={(q, pid) => {
+                handleLaunchFollowUp(q, pid);
                 setRightPanelOpen(false);
               }}
+              onToast={pushToast}
             />
           </div>
         </div>
